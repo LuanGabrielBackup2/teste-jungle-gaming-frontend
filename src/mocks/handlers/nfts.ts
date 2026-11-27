@@ -5,7 +5,7 @@ import type { NFTListParams, PaginatedNFTs } from "../../types";
 export const nftHandlers = [
   // GET /api/nfts
   http.get("/api/nfts", async ({ request }) => {
-    await delay({ min: 200, max: 600 });
+    await delay(400);
 
     const url = new URL(request.url);
     const params: NFTListParams = {
@@ -93,7 +93,7 @@ export const nftHandlers = [
 
   // GET /api/nfts/:id
   http.get("/api/nfts/:id", async ({ params }) => {
-    await delay({ min: 150, max: 400 });
+    await delay(275);
 
     const nft = db.nfts.find((n) => n.id === params.id);
     if (!nft) {

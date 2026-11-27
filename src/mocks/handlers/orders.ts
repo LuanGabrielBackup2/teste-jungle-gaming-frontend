@@ -13,7 +13,7 @@ function getAuthUserId(request: Request): string | null {
 export const ordersHandlers = [
   // POST /api/orders
   http.post("/api/orders", async ({ request }) => {
-    await delay({ min: 600, max: 1200 });
+    await delay(900);
 
     const userId = getAuthUserId(request);
     if (!userId) {

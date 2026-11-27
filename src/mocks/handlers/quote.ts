@@ -17,13 +17,12 @@ const NETWORK_FEES: Record<string, string> = {
 export const quoteHandlers = [
   // POST /api/quote
   http.post("/api/quote", async ({ request }) => {
-    await delay({ min: 300, max: 700 });
+    await delay(500);
 
     const body = (await request.json()) as QuoteRequest;
     const quoteItems: QuoteItem[] = [];
     let subtotal = "0";
-    let priceChanged = false;
-    let availabilityChanged = false;
+   
 
     for (const item of body.items) {
       const nft = db.nfts.find((n) => n.id === item.nftId);
@@ -48,9 +47,6 @@ export const quoteHandlers = [
       const itemPriceChanged =
         cartItem !== undefined && cartItem.price !== edition.price;
       const itemAvailabilityChanged = item.quantity > edition.available;
-
-      if (itemPriceChanged) priceChanged = true;
-      if (itemAvailabilityChanged) availabilityChanged = true;
 
       const itemSubtotal = multiplyDecimal(edition.price, item.quantity);
       subtotal = addDecimals(subtotal, itemSubtotal);

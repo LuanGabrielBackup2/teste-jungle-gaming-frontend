@@ -24,19 +24,21 @@ export function NFTDetailPage() {
 
   if (isLoading) return <NFTDetailSkeleton />;
 
-  if (isError || !nft) {
-    return (
-      <div className="section">
-        <ErrorState
-          message={isError ? "NFT não encontrado ou indisponível." : "NFT não encontrado."}
-          onRetry={isError ? () => refetch() : undefined}
-        />
-        <div className="flex justify-center mt-6">
-          <Link to="/" className="text-link">← Voltar ao catálogo</Link>
-        </div>
+if (isError || nft === undefined) {
+  return (
+    <div className="section">
+      <ErrorState
+        message={isError ? "NFT não encontrado ou indisponível." : "NFT não encontrado."}
+        onRetry={isError ? () => refetch() : undefined}
+      />
+      <div className="flex justify-center mt-6">
+        <Link to="/" className="text-link">← Voltar ao catálogo</Link>
       </div>
-    );
-  }
+    </div>
+  );
+}
+
+const currentNft = nft;
 
   const edition = nft.editions.find((e) => e.id === (selectedEditionId || nft.editions[0]?.id));
   const activeEdition = edition ?? nft.editions[0];
@@ -47,14 +49,14 @@ export function NFTDetailPage() {
       navigate({ to: "/login", search: { redirect: `/nft/${id}` } });
       return;
     }
-    toggleFavorite.mutate({ nftId: nft.id, isFavorited });
+    toggleFavorite.mutate({ nftId: currentNft.id, isFavorited });
   }
 
   async function handleAddToCart() {
     if (!activeEdition) return;
     try {
       await addToCart.mutateAsync({
-        nftId: nft.id,
+        nftId: currentNft.id,
         editionId: activeEdition.id,
         quantity,
       });
@@ -277,7 +279,10 @@ function NFTDetailSkeleton() {
   return (
     <div className="section">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-        <Skeleton className="w-full" style={{ aspectRatio: "1 / 1.05" }} />
+        <div style={{ aspectRatio: "1 / 1.05" }}>
+          <Skeleton className="w-full h-full" />
+        </div>
+
         <div className="flex flex-col gap-5">
           <Skeleton className="h-4 w-24" />
           <Skeleton className="h-9 w-3/4" />
