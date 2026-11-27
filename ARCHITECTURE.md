@@ -1,195 +1,149 @@
 # Arquitetura — Kurio NFT Marketplace
 
-Documento de decisões técnicas, estratégias de estado, contratos REST e limitações conhecidas.
+Este documento apresenta a arquitetura técnica, os contratos REST, as estratégias de gerenciamento de estado, os mecanismos de mocking e as limitações conhecidas do Kurio NFT Marketplace.
 
 ---
 
-## Contratos REST
+## 1. Visão geral
 
-Base URL: `/api` (interceptada pelo MSW em desenvolvimento)
+A aplicação utiliza uma arquitetura baseada em componentes React, com separação entre interface, gerenciamento de estado, acesso à API, regras de simulação e roteamento.
+
+### Principais tecnologias
+
+- **React 19 e TypeScript 7:** construção da interface e tipagem.
+- **TanStack Router:** roteamento da aplicação.
+- **TanStack Query:** gerenciamento de estado remoto e cache.
+- **Axios:** comunicação HTTP e interceptors.
+- **MSW 2:** interceptação e simulação de API.
+- **Socket.IO Client:** estrutura de comunicação por eventos.
+- **Tailwind CSS 4:** estilização.
+- **Vite 8:** desenvolvimento e build.
+- **Zod:** biblioteca de validação de esquemas, presente nas dependências.
+- **Playwright:** ferramenta de testes End-to-End.
+
+---
+
+## 2. Contratos REST
+
+Base URL: `/api`.
+
+As requisições são interceptadas pelo MSW quando o mocking está habilitado.
 
 ### Sessão e conta
 
 | Método | Endpoint | Descrição |
 |---|---|---|
-| `POST` | `/auth/register` | Cria conta. Body: `{ name, email, password }`. Retorna `Session`. Conflito → 409. |
-| `POST` | `/auth/login` | Autentica. Body: `{ email, password }`. Retorna `Session`. Credenciais inválidas → 401. |
-| `GET` | `/auth/session` | Valida token do header `Authorization: Bearer <token>`. Retorna `Session` ou 401. |
-| `DELETE` | `/auth/session` | Logout. Invalida o token. Retorna 204. |
+| POST | `/auth/register` | Cria uma conta. Recebe `name`, `email` e `password`. |
+| POST | `/auth/login` | Autentica o usuário. Recebe `email` e `password`. |
+| GET | `/auth/session` | Consulta a sessão utilizando o token de autenticação. |
+| DELETE | `/auth/session` | Encerra a sessão. |
+
+Os mocks incluem respostas de erro como conflito de cadastro (409) e credenciais inválidas (401).
 
 ### NFTs
 
 | Método | Endpoint | Descrição |
 |---|---|---|
-| `GET` | `/nfts` | Listagem paginada. Params: `q`, `category`, `network`, `minPrice`, `maxPrice`, `sort`, `page`, `limit`. |
-| `GET` | `/nfts/:id` | Detalhe. 404 se inexistente. |
+| GET | `/nfts` | Lista NFTs com filtros, ordenação e paginação. |
+| GET | `/nfts/:id` | Recupera os detalhes de um NFT. |
 
-### Favoritos (autenticado)
+Parâmetros de listagem implementados:
+
+- `q`
+- `category`
+- `network`
+- `minPrice`
+- `maxPrice`
+- `sort`
+- `page`
+- `limit`
+
+As opções de ordenação incluem recentes, menor preço, maior preço e popularidade.
+
+### Favoritos
 
 | Método | Endpoint | Descrição |
 |---|---|---|
-| `GET` | `/favorites` | Lista favoritos do usuário autenticado. |
-| `POST` | `/favorites` | Body: `{ nftId }`. 409 se já favoritado. |
-| `DELETE` | `/favorites/:nftId` | Remove favorito. 204. |
+| GET | `/favorites` | Lista os favoritos do usuário autenticado. |
+| POST | `/favorites` | Adiciona um NFT aos favoritos. |
+| DELETE | `/favorites/:nftId` | Remove um NFT dos favoritos. |
 
-### Carrinho (guest ou autenticado)
+As operações exigem autenticação. A tentativa de adicionar um favorito já existente retorna conflito (409).
+
+### Carrinho
 
 | Método | Endpoint | Descrição |
 |---|---|---|
-| `GET` | `/cart` | Retorna carrinho. Guest identificado pela ausência de token. |
-| `POST` | `/cart/items` | Body: `{ nftId, editionId, quantity }`. 409 se indisponível. |
-| `PATCH` | `/cart/items/:nftId/:editionId` | Body: `{ quantity }`. Atualiza quantidade e refresca preço. |
-| `DELETE` | `/cart/items/:nftId/:editionId` | Remove item. |
+| GET | `/cart` | Recupera o carrinho do usuário ou visitante. |
+| POST | `/cart/items` | Adiciona um item ao carrinho. |
+| PATCH | `/cart/items/:nftId/:editionId` | Atualiza a quantidade de um item. |
+| DELETE | `/cart/items/:nftId/:editionId` | Remove um item do carrinho. |
+
+O carrinho de visitantes é identificado separadamente do carrinho dos usuários autenticados.
+
+Os handlers validam a existência do NFT e da edição, além da quantidade e disponibilidade. O processo de autenticação pode mesclar o carrinho do visitante ao carrinho do usuário.
 
 ### Cotação
 
 | Método | Endpoint | Descrição |
 |---|---|---|
-| `POST` | `/quote` | Body: `QuoteRequest`. Valida preços, disponibilidade, cupom. Retorna `Quote` com flags `priceChanged` e `availabilityChanged`. |
+| POST | `/quote` | Valida itens, preços, disponibilidade e cupons, retornando os dados da cotação. |
 
-Cupons válidos nos mocks: `KURIO10` (10%), `GENESIS20` (20%).
+A resposta pode incluir indicadores de alteração de preço e disponibilidade, subtotal, desconto, taxa de rede, total e prazo de validade da cotação.
 
-### Pedidos (autenticado)
+Cupons disponíveis nos mocks:
+
+- `KURIO10`: desconto de 10%.
+- `GENESIS20`: desconto de 20%.
+
+A cotação simulada possui validade de cinco minutos. O cálculo da taxa de rede utiliza a rede do primeiro item da cotação, como simplificação do ambiente de demonstração.
+
+**Limitação:** a comparação de preço implementada no handler consulta o carrinho de visitante (`guest`), inclusive quando existe usuário autenticado. Esse comportamento pertence à implementação mock e não representa uma validação completa de backend de produção.
+
+### Pedidos
 
 | Método | Endpoint | Descrição |
 |---|---|---|
-| `POST` | `/orders` | Body: `CreateOrderPayload` com `idempotencyKey`. Mesma chave retorna o mesmo pedido (idempotência). |
-| `GET` | `/orders` | Lista pedidos do usuário. |
-| `GET` | `/orders/:id` | Detalhe de um pedido. |
+| POST | `/orders` | Cria um pedido. |
+| GET | `/orders` | Lista pedidos do usuário autenticado. |
+| GET | `/orders/:id` | Recupera os detalhes de um pedido pelo identificador. |
 
-### Perfil (autenticado)
+A criação de pedidos utiliza o campo `idempotencyKey`.
+
+Os pedidos são inicialmente registrados com status `pending`. O handler simula o processamento do pagamento e atualiza o status para `confirmed` ou `refused`, podendo gerar um `txHash`.
+
+O resultado é simulado após um intervalo de aproximadamente 2,5 segundos, com sucesso ou recusa determinados aleatoriamente.
+
+**Limitação:** o endpoint de consulta individual exige autenticação, mas o handler analisado não verifica se o pedido solicitado pertence ao usuário autenticado.
+
+### Perfil e carteiras
 
 | Método | Endpoint | Descrição |
 |---|---|---|
-| `GET` | `/profile` | Dados do usuário. |
-| `PATCH` | `/profile` | Body: `{ name?, bio?, avatar? }`. |
-| `POST` | `/profile/password` | Body: `{ currentPassword, newPassword }`. 400 se senha atual errada. |
-| `GET` | `/wallets` | Lista carteiras do usuário. |
-| `PUT` | `/wallets` | Body: `UpsertWalletPayload`. Cria ou substitui por `label` (primary/secondary). |
+| GET | `/profile` | Recupera os dados do perfil. |
+| PATCH | `/profile` | Atualiza dados do perfil. |
+| POST | `/profile/password` | Altera a senha. |
+| GET | `/wallets` | Lista carteiras do usuário. |
+| PUT | `/wallets` | Cria ou atualiza uma carteira. |
+
+Essas operações exigem autenticação por token de sessão.
 
 ---
 
-## Eventos Socket.IO
+## 3. Política de sessão
 
-Dois eventos obrigatórios planejados (implementação pendente — ver limitações):
+O gerenciamento de sessão utiliza um token armazenado no `localStorage`, sob a chave `session_token`.
 
-### `nft.updated`
-```ts
-{
-  id: string;        // ID único do evento (deduplicação)
-  resourceId: string; // nftId afetado
-  version: number;   // Versão crescente — eventos antigos são descartados
-  data: {
-    editions: NFTEdition[];
-  };
-}
-```
-**Comportamento:** atualiza preço e disponibilidade no catálogo, detalhe e carrinho. O checkout bloqueia confirmação se a cotação estiver desatualizada.
+Principais responsabilidades:
 
-### `order.updated`
-```ts
-{
-  id: string;
-  resourceId: string; // orderId
-  version: number;
-  data: {
-    status: "pending" | "confirmed" | "refused";
-    txHash?: string;
-  };
-}
-```
-**Comportamento:** atualiza o estado do pedido na tela de confirmação. Eventos duplicados ou com versão menor que o estado atual são ignorados.
+- O Axios adiciona o token de autenticação às requisições.
+- Respostas HTTP 401 disparam o evento global `session:expired`.
+- O mecanismo de sessão da aplicação pode utilizar esse evento para tratar a expiração e redirecionar o usuário.
+- O logout remove o token e limpa dados privados do cache do TanStack Query.
+- A troca de usuário deve preservar o isolamento dos dados privados.
 
----
+O processo de cadastro ou login cria uma sessão simulada e registra um timestamp de validade de 24 horas.
 
-## Política de sessão
+**Limitação:** nos handlers analisados, o timestamp de validade é registrado, mas não existe uma verificação automática desse prazo antes de aceitar a sessão. A expiração real após 24 horas não está implementada nesses handlers.
 
-- O token é armazenado em `localStorage` como `session_token`.
-- Cada request inclui `Authorization: Bearer <token>` via interceptor do Axios.
-- Uma resposta 401 dispara `window.dispatchEvent(new CustomEvent("session:expired"))`, que o router escuta para redirecionar ao login preservando o contexto.
-- Logout limpa o token e remove do cache do TanStack Query todas as queries privadas (cart, favorites, orders, profile, wallets).
-- Ao fazer login, o carrinho do guest é mesclado ao carrinho do usuário autenticado (itens não duplicados, respeitando `maxPerOrder`).
-
----
-
-## Estado do carrinho
-
-- O carrinho é armazenado no servidor mock (db.ts → localStorage).
-- Visitantes não autenticados têm carrinho sob a chave `"guest"`.
-- Ao autenticar, o carrinho guest é mesclado ao do usuário.
-- `useCart` tem `staleTime: 0` para sempre refletir mudanças em tempo real.
-- Eventos `nft.updated` via Socket.IO atualizam preço e disponibilidade dos itens em cache sem re-fetch completo.
-
----
-
-## Estratégia de cache (TanStack Query)
-
-| Query | staleTime | gcTime | Notas |
-|---|---|---|---|
-| `session` | 5 min | 10 min | Re-fetch silencioso no focus |
-| `nfts` | 2 min | 10 min | Invalidado por eventos `nft.updated` |
-| `nft/:id` | 2 min | 10 min | Invalidado por eventos `nft.updated` |
-| `cart` | 0 | 10 min | Sempre re-fetch; atualizado via `setQueryData` nas mutations |
-| `favorites` | 2 min | 10 min | Update otimista com rollback em falha |
-| `quote` | 4 min | 5 min | Expiração alinhada com o TTL do servidor (5 min) |
-| `orders` | 2 min | 10 min | Polling a cada 2s enquanto `status === "pending"` |
-| `profile` | 2 min | 10 min | Atualizado via `setQueryData` após PATCH |
-| `wallets` | 2 min | 10 min | Invalidado após upsert |
-
-**Cancelamento:** todas as queries passam `signal` para o Axios. Requests obsoletos são cancelados automaticamente ao trocar de parâmetros.
-
-**Isolamento por usuário:** ao fazer logout, `removeQueries` é chamado para cart, favorites, orders, profile e wallets. Ao trocar de usuário, nenhum dado privado do usuário anterior permanece em cache.
-
----
-
-## Reconciliação REST ↔ Socket.IO
-
-Após reconexão do socket:
-
-1. O cliente invalida as queries ativas (`nfts`, `nft/:id`, `cart`, `order/:id` em andamento).
-2. O TanStack Query re-fetcha automaticamente as queries com `refetchOnWindowFocus: true`.
-3. Eventos recebidos com `version` menor que o estado em cache são descartados.
-4. Eventos com `id` já processado na sessão atual são ignorados (Set de IDs vistos).
-
----
-
-## Idempotência de pedidos
-
-O campo `idempotencyKey` (nanoid de 32 caracteres) é gerado no cliente antes de enviar o pedido. O servidor mock:
-- Retorna o pedido existente se a mesma chave for reenviada (timeout + retry seguro).
-- Retorna 409 se a mesma chave for usada com conteúdo diferente.
-
----
-
-## Mocking com MSW
-
-- Os handlers vivem em `src/mocks/handlers/` e são registrados em `src/mocks/browser.ts`.
-- O banco em memória (`src/mocks/db.ts`) é o único ponto de verdade durante os mocks.
-- Persistência via `localStorage` sob a chave `kurio_mock_db`.
-- Reset: remover `kurio_mock_db` do localStorage e recarregar.
-- O MSW é ativado apenas quando `VITE_MOCK=true` (`.env.development`).
-- Componentes e hooks **não contêm** lógica de negócio simulada — toda a simulação fica nos handlers.
-
-**Limitação do Socket.IO em mocks:** o `@mswjs/socket.io-binding` ainda não está integrado. Os eventos em tempo real são simulados via `setTimeout` no handler de pedidos (confirmação após ~2,5s) e via polling no `useOrder`. A integração completa do socket será feita na próxima iteração.
-
----
-
-## Desvios do Figma
-
-- **shadcn/ui:** os componentes não foram migrados para shadcn/ui ainda. A identidade visual segue os tokens do Figma (cores `#a4c65b`, `#20271f`, fontes Manrope e DM Sans) implementados em CSS e Tailwind, mas sem usar os primitivos do shadcn.
-- **Telas mobile específicas:** perfil, carteiras e confirmação de pedido seguem o mesmo padrão visual do desktop adaptado (sem frame mobile específico no Figma para essas telas — conforme permitido pelo enunciado).
-- **Regressão visual Playwright:** baselines ainda não geradas (dependem de ambiente de CI estável).
-- **Auditoria Lighthouse:** não executada nesta versão — requer build de produção com servidor estático e perfis mobile/desktop configurados.
-
----
-
-## Limitações conhecidas
-
-| Item | Status |
-|---|---|
-| Socket.IO eventos em tempo real | Simulado via polling/setTimeout — integração MSW Socket.IO pendente |
-| shadcn/ui | Não integrado — visual implementado diretamente em Tailwind/CSS |
-| Testes Playwright | Estrutura criada, suítes de teste pendentes |
-| Auditoria Lighthouse | Pendente |
-| Filtro de preço (slider) | UI presente, sem query param na URL ainda |
-| Filtros de rede (checkbox) | UI presente, sem query param na URL ainda |
+O carrinho de visitante pode ser mesclado ao carrinho do usuário
